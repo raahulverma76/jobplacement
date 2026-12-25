@@ -1078,24 +1078,46 @@
             renderView(jobsData);
         }
 
-        function parseJobsCSV(text) {
+        // function parseJobsCSV(text) {
+        //     const rows = parseCSVRows(text);
+        //     let result = [];
+        //     for (let i = 1; i < rows.length; i++) {
+        //         const cols = rows[i];
+        //         if (cols.length >= 5 && cols[0]) {
+        //             result.push({
+        //                 role: cols[0].toUpperCase(),
+        //                 gender: (cols[1] || "BOTH").toUpperCase(),
+        //                 salary: cols[2] || "NOT SPECIFIED",
+        //                 loc: (cols[3] || "").toUpperCase(),
+        //                 city: (cols[4] || "").toUpperCase()
+        //             });
+        //         }
+        //     }
+        //     return result.length > 0 ? result : fallbackJobs;
+        // }
+function parseJobsCSV(text) {
             const rows = parseCSVRows(text);
             let result = [];
             for (let i = 1; i < rows.length; i++) {
                 const cols = rows[i];
+                
+                // --- ये 2 नई लाइनें यहाँ जोड़ें (Column J / index 9 चेक करने के लिए) ---
+                const status = (cols[9] || "").trim().toUpperCase();
+                if (status === "CLOSED") continue; // अगर CLOSED लिखा है तो उसे स्किप कर देगा
+                // -------------------------------------------------------------------
+
                 if (cols.length >= 5 && cols[0]) {
                     result.push({
                         role: cols[0].toUpperCase(),
                         gender: (cols[1] || "BOTH").toUpperCase(),
                         salary: cols[2] || "NOT SPECIFIED",
                         loc: (cols[3] || "").toUpperCase(),
-                        city: (cols[4] || "").toUpperCase()
+                        city: (cols[9] ? cols[8] : cols[4] || "").toUpperCase() // Optional: आप चाहें तो पुरानी line ही रहने दे सकते हैं
                     });
                 }
             }
             return result.length > 0 ? result : fallbackJobs;
         }
-
         function parseMainSheetCSV(text) {
             const rows = parseCSVRows(text);
             let rawList = [];
