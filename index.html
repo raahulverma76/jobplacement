@@ -665,11 +665,11 @@
                     <h1>
                         <span><i class="fa-solid fa-robot" style="color:var(--primary);"></i> AI Smart Placement & Candidate Dispatch</span>
                     </h1>
-                    <p>Auto-matching active job openings against past candidate responses (Newest First • Cross-Role AI Churning)</p>
+                    <p>Browse active job openings. Candidate data is not connected in this edition.</p>
                 </div>
                 <div class="header-badges">
                     <span class="total-jobs-badge"><i class="fa-solid fa-briefcase"></i> <span id="topTotalJobsCount">0</span> Active Jobs</span>
-                    <span class="total-candidates-badge"><i class="fa-solid fa-users"></i> <span id="topTotalCandidatesCount">0</span> Unique Candidates</span>
+                    <span class="total-candidates-badge"><i class="fa-solid fa-users"></i> <span id="topTotalCandidatesCount">0</span> Candidate access</span>
                 </div>
             </div>
         </header>
@@ -685,7 +685,7 @@
                 <i class="fa-solid fa-image"></i> Status Generator
             </button>
             <button id="dispatchViewBtn" class="switch-btn dispatch-btn" onclick="switchView('dispatch')">
-                <i class="fa-solid fa-wand-magic-sparkles"></i> Candidate Dispatch (AI Churn)
+                <i class="fa-solid fa-wand-magic-sparkles"></i> Candidate Dispatch 🔒
             </button>
         </div>
 
@@ -776,7 +776,7 @@
             <div class="status-scroll-container" id="statusScrollContainer"></div>
         </div>
 
-        <!-- CANDIDATE DISPATCH SCREEN (OPEN ACCESS, NO PASSWORD, NEWEST FIRST) -->
+        <!-- LEGACY DISPATCH SHELL (DISABLED; SECURE PORTAL REQUIRED) -->
         <div class="dispatch-wrapper" id="dispatchWrapper">
             <div class="dispatch-header-bar">
                 <div>
@@ -834,7 +834,7 @@
                     </div>
                 </div>
                 <div class="dispatch-list-container" id="dispatchCandidateListContainer">
-                    <div style="text-align: center; color: var(--text-muted); padding: 40px;">Loading candidates...</div>
+                    <div style="text-align: center; color: var(--text-muted); padding: 40px;">Candidate data is not connected in this edition.</div>
                 </div>
             </div>
         </div>
@@ -842,7 +842,7 @@
 
     <script>
         const sheetCsvUrl = "https://docs.google.com/spreadsheets/d/1hEXq3f1MZt5UMgWl_6bIlQZvKuGdg7QJjcPNDxTPac4/export?format=csv";
-        const mainSheetCsvUrl = "https://docs.google.com/spreadsheets/d/17lujZG603EP1ArI5gRvwaM2LXlMNEcfqztS6NvNCw8I/export?format=csv&gid=312570486";
+
 
         // AI SEMANTIC SYNONYM CLUSTERS (Cross-role matching so one candidate matches multiple relevant jobs)
         const AI_ROLE_CLUSTERS = [
@@ -900,12 +900,7 @@
             {role: "SECURITY GUARD", gender: "MALE", salary: "10K-15K", loc: "SRAFA BAZZAR", city: "LUDHIANA"}
         ];
 
-        let fallbackMainCandidates = [
-            {timestamp: "12/11/2026 16:14:20", tsMillis: 1794480260000, name: "Khushdeep Kaur", phone: "7888720236", gender: "Female", education: "Bachelor of commerce", location: "Ludhiana", currentProfile: "No job", expectedSalary: "16000", appliedProfile: "Accountancy, teaching , banking operation job , data entry"},
-            {timestamp: "12/11/2026 15:56:36", tsMillis: 1794479196000, name: "Harpreet Kaur", phone: "6239867029", gender: "Female", education: "BCA", location: "Ludhiana", currentProfile: "Recruiter", expectedSalary: "", appliedProfile: "HR / Recruiter"},
-            {timestamp: "12/11/2026 00:41:15", tsMillis: 1794424275000, name: "Balpreet Kaur", phone: "8427182171", gender: "Female", education: "10+2", location: "Ludhiana", currentProfile: "Handling all backend like sale purchase", expectedSalary: "35 to 38", appliedProfile: "In accounts"},
-            {timestamp: "11/11/2026 20:44:06", tsMillis: 1794410046000, name: "Tarandeep kaur", phone: "7626862178", gender: "Female", education: "Iti", location: "Ludhiana Rahu Road", currentProfile: "Billing accounted", expectedSalary: "22000", appliedProfile: "Billing sale purchase"}
-        ];
+        let fallbackMainCandidates = []; // Never bundle actual candidate records.
 
         const CACHE_KEY_JOBS = "abc_cached_jobs_v5";
         const CACHE_KEY_CANDIDATES = "abc_cached_candidates_v5";
@@ -995,81 +990,40 @@
             return digits.length >= 10 ? digits.slice(-10) : digits;
         }
 
-        async function initApp() {
-            // 1. Instant load from localStorage cache so phone users see data instantly
-            const cachedJobs = localStorage.getItem(CACHE_KEY_JOBS);
-            const cachedCandidates = localStorage.getItem(CACHE_KEY_CANDIDATES);
-
-            if (cachedJobs && cachedCandidates) {
+        function clearOldCandidateCache() {
+            for (const store of [localStorage, sessionStorage]) {
                 try {
-                    jobsData = JSON.parse(cachedJobs);
-                    mainCandidatesData = JSON.parse(cachedCandidates);
-                    if (jobsData.length > 0 && mainCandidatesData.length > 0) {
-                        finishInitialization();
+                    for (let i = store.length - 1; i >= 0; i--) {
+                        const key = store.key(i);
+                        if (key && /^abc_cached_candidates(?:_|$)/i.test(key)) store.removeItem(key);
                     }
-                } catch(e) {}
+                } catch (_) {}
             }
-
-            // 2. Background live fetch from Google Sheets and smart merging
+        }
+        async function initApp() {
+            clearOldCandidateCache();
+            mainCandidatesData = [];
+            currentFilteredCandidates = [];
             try {
-                const [jobsRes, mainRes] = await Promise.all([
-                    fetch(sheetCsvUrl),
-                    fetch(mainSheetCsvUrl)
-                ]);
-
-                if (jobsRes.ok && mainRes.ok) {
-                    const jobsCsvText = await jobsRes.text();
-                    const mainCsvText = await mainRes.text();
-                    
-                    const freshJobs = parseJobsCSV(jobsCsvText);
-                    const freshCandidates = parseMainSheetCSV(mainCsvText);
-
-                    if (freshJobs.length > 0 && freshCandidates.length > 0) {
-                        jobsData = freshJobs;
-                        
-                        // Smart Merge: Purane numbers/candidates wese ke wese rahenge, sirf naye ya updated candidates merge honge
-                        const existingMap = new Map();
-                        mainCandidatesData.forEach(c => {
-                            const k = c.normPhone || c.phone || c.name;
-                            if (k) existingMap.set(k, c);
-                        });
-
-                        freshCandidates.forEach(fc => {
-                            const k = fc.normPhone || fc.phone || fc.name;
-                            if (!existingMap.has(k)) {
-                                mainCandidatesData.unshift(fc); // Naya candidate top par add hoga
-                            } else {
-                                const existing = existingMap.get(k);
-                                existing.timestamp = fc.timestamp;
-                                existing.tsMillis = fc.tsMillis;
-                                existing.currentProfile = fc.currentProfile;
-                                existing.appliedProfile = fc.appliedProfile;
-                                existing.expectedSalary = fc.expectedSalary;
-                                existing.searchableBlob = fc.searchableBlob;
-                            }
-                        });
-
-                        mainCandidatesData.sort((a, b) => {
-                            if (b.tsMillis !== a.tsMillis) return b.tsMillis - a.tsMillis;
-                            return (b.rowIndex || 0) - (a.rowIndex || 0);
-                        });
-
-                        localStorage.setItem(CACHE_KEY_JOBS, JSON.stringify(jobsData));
-                        localStorage.setItem(CACHE_KEY_CANDIDATES, JSON.stringify(mainCandidatesData));
-
-                        finishInitialization();
-                    }
+                const cachedJobs = localStorage.getItem(CACHE_KEY_JOBS);
+                if (cachedJobs) {
+                    jobsData = JSON.parse(cachedJobs);
+                    if (Array.isArray(jobsData) && jobsData.length) finishInitialization();
                 }
-            } catch (error) {
-                console.log("Using cached/fallback data due to network:", error);
-                if (jobsData.length === 0) jobsData = fallbackJobs;
-                if (mainCandidatesData.length === 0) mainCandidatesData = fallbackMainCandidates;
-                finishInitialization();
+            } catch (_) { jobsData = []; }
+            try {
+                const jobsRes = await fetch(sheetCsvUrl);
+                if (!jobsRes.ok) throw new Error("Jobs unavailable");
+                jobsData = parseJobsCSV(await jobsRes.text());
+                try { localStorage.setItem(CACHE_KEY_JOBS, JSON.stringify(jobsData)); } catch (_) {}
+            } catch (_) {
+                if (!Array.isArray(jobsData) || !jobsData.length) jobsData = fallbackJobs;
             }
+            finishInitialization();
         }
 
         function finishInitialization() {
-            document.getElementById('topTotalCandidatesCount').innerText = mainCandidatesData.length.toLocaleString();
+            document.getElementById('topTotalCandidatesCount').innerText = 'Disabled';
             filteredJobs = [...jobsData];
             extractFilterOptions();
             initDropdowns();
@@ -1284,16 +1238,15 @@ function parseJobsCSV(text) {
             else labelElem.innerText = `${selected.length} selected`;
         }
 
+        function openCandidatePortal() {
+            showToast('Candidate access is disabled in this edition.');
+        }
         function openDispatchForJobRole(roleName) {
-            activeJobRoleFilter = roleName;
-            document.getElementById('dispatchSearchInput').value = roleName;
-            document.querySelectorAll('#dispatchProfileDropdown input[type="checkbox"]').forEach(cb => cb.checked = false);
-            document.getElementById('dispatchStartDate').value = '';
-            document.getElementById('dispatchEndDate').value = '';
-            switchView('dispatch');
+            openCandidatePortal(roleName);
         }
 
         function switchView(viewType) {
+            if (viewType === 'dispatch') { openCandidatePortal(); return; }
             currentView = viewType;
             document.getElementById('cardViewBtn').classList.toggle('active', viewType === 'cards');
             document.getElementById('tableViewBtn').classList.toggle('active', viewType === 'table');
@@ -1506,7 +1459,7 @@ function parseJobsCSV(text) {
 
         function renderView(data) {
             document.getElementById('topTotalJobsCount').innerText = data.length;
-            document.getElementById('resultCount').innerText = `Showing ${data.length} active job(s) — AI cross-matched with ${mainCandidatesData.length.toLocaleString()} candidates`;
+            document.getElementById('resultCount').innerText = `Showing ${data.length} active job(s) — candidate details require password sign-in`;
             if (currentView === 'cards') renderCards(data);
             else if (currentView === 'table') renderTable(data);
             else if (currentView === 'status') renderStatusTable(data);
@@ -1557,10 +1510,10 @@ function parseJobsCSV(text) {
                                 <span class="category-count-badge">${items.length} Opening(s)</span>
                             </div>
 
-                            <div class="ai-match-strip ${matchCount === 0 ? 'zero-match' : ''}" onclick="openDispatchForJobRole('${safeRoleEscaped}')">
+                            <div class="ai-match-strip" onclick="openDispatchForJobRole('${safeRoleEscaped}')">
                                 <div class="ai-match-info">
                                     <i class="fa-solid fa-user-check"></i>
-                                    <span>${matchCount} Candidate${matchCount === 1 ? '' : 's'} Found with Same Profile</span>
+                                    <span>Candidates protected — sign in to view</span>
                                 </div>
                                 <span class="ai-view-pill">View & Copy <i class="fa-solid fa-arrow-right"></i></span>
                             </div>
@@ -1600,7 +1553,7 @@ function parseJobsCSV(text) {
                         <td><strong>${job.role}</strong></td>
                         <td>
                             <button class="table-match-btn" onclick="openDispatchForJobRole('${safeRoleEscaped}')">
-                                <i class="fa-solid fa-users"></i> ${matchCount} Candidates Found
+                                <i class="fa-solid fa-users"></i> Candidate access disabled
                             </button>
                         </td>
                         <td><span class="badge ${badgeClass}">${job.gender}</span></td>
@@ -1706,3 +1659,4 @@ function parseJobsCSV(text) {
     </script>
 </body>
 </html>
+
